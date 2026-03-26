@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meteor Dodge</title>
+  <style>
+    :root {
+      --bg-a: #08111f;
+      --bg-b: #103a4a;
+      --panel: rgba(7, 20, 33, 0.78);
+      --panel-border: rgba(169, 220, 241, 0.35);
+      --ink: #e8f5ff;
+      --accent: #ff9e2c;
+      --good: #29d38a;
+      --danger: #ff4f4f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(1100px 700px at 10% -10%, rgba(255, 158, 44, 0.22), transparent 60%),
+        radial-gradient(900px 650px at 95% 110%, rgba(41, 211, 138, 0.2), transparent 55%),
+        linear-gradient(140deg, var(--bg-a), var(--bg-b));
+      overflow: hidden;
+    }
+
+    .stars {
+      position: fixed;
+      inset: 0;
+      background-image:
+        radial-gradient(2px 2px at 20px 30px, rgba(255, 255, 255, 0.55), transparent 40%),
+        radial-gradient(1px 1px at 80px 120px, rgba(255, 255, 255, 0.5), transparent 45%),
+        radial-gradient(1.5px 1.5px at 150px 80px, rgba(255, 255, 255, 0.42), transparent 45%);
+      background-size: 220px 180px;
+      animation: drift 45s linear infinite;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    @keyframes drift {
+      from { transform: translateY(0); }
+      to { transform: translateY(180px); }
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .game-shell {
+      width: min(96vw, 860px);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      box-shadow:
+        0 20px 45px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      animation: rise 600ms ease-out;
+    }
+
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .hud {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 12px;
+      align-items: center;
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(169, 220, 241, 0.25);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0));
+    }
+
+    .title {
+      margin: 0;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-size: clamp(1rem, 1.1rem + 0.2vw, 1.25rem);
+      color: #d9f2ff;
+    }
+
+    .stat {
+      display: grid;
+      gap: 2px;
+      justify-items: end;
+      min-width: 100px;
+      font-size: 0.86rem;
+      opacity: 0.95;
+    }
+
+    .stat strong {
+      font-size: 1.15rem;
+      color: #fff3de;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #101214;
+      background: linear-gradient(135deg, #ffd08a, var(--accent));
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      box-shadow: 0 8px 20px rgba(255, 158, 44, 0.35);
+    }
+
+    .btn:hover,
+    .btn:focus-visible {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 24px rgba(255, 158, 44, 0.46);
+      outline: none;
+    }
+
+    .field {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.22));
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 16px;
+      background: radial-gradient(circle at center, rgba(3, 13, 23, 0.4), rgba(3, 13, 23, 0.84));
+      transition: opacity 240ms ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay-panel {
+      max-width: 520px;
+      border: 1px solid rgba(196, 232, 249, 0.33);
+      border-radius: 16px;
+      padding: 18px 18px 20px;
+      background: rgba(7, 20, 33, 0.88);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+    }
+
+    .overlay h2 {
+      margin: 0 0 8px;
+      font-size: clamp(1.2rem, 1.3rem + 0.25vw, 1.55rem);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #fff0cf;
+    }
+
+    .overlay p {
+      margin: 0 0 14px;
+      line-height: 1.45;
+      color: #d4edfb;
+      font-size: 0.97rem;
+    }
+
+    .controls {
+      display: none;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding: 12px 12px 14px;
+      border-top: 1px solid rgba(169, 220, 241, 0.2);
+      background: rgba(7, 20, 33, 0.4);
+    }
+
+    .pad {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      min-height: 46px;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.06);
+      touch-action: manipulation;
+    }
+
+    .pad:active {
+      transform: scale(0.97);
+    }
+
+    .hint {
+      margin: 10px 16px 14px;
+      font-size: 0.82rem;
+      opacity: 0.8;
+      text-align: center;
+    }
+
+    .flash {
+      color: var(--good);
+      animation: pulse 520ms ease;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+
+    @media (max-width: 760px) {
+      .hud {
+        grid-template-columns: 1fr auto;
+      }
+
+      .controls {
+        display: grid;
+      }
+
+      .hint {
+        margin-top: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stars" aria-hidden="true"></div>
+
+  <main class="wrap">
+    <section class="game-shell" aria-label="Meteor Dodge Game">
+      <header class="hud">
+        <h1 class="title">Meteor Dodge</h1>
+        <div class="stat" aria-live="polite">
+          <span>Score</span>
+          <strong id="score">0</strong>
+        </div>
+        <button id="restartBtn" class="btn" type="button">Restart</button>
+      </header>
+
+      <div class="field">
+        <canvas id="game" width="960" height="540" aria-label="Game area"></canvas>
+
+        <div id="overlay" class="overlay">
+          <div class="overlay-panel">
+            <h2 id="overlayTitle">Ready?</h2>
+            <p id="overlayText">
+              Move left and right to dodge meteors and collect stars for bonus points.
+              Use Arrow keys or A / D. On touch screens, use the bottom controls.
+            </p>
+            <button id="playBtn" class="btn" type="button">Start Game</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls" aria-label="Touch controls">
+        <button class="pad" id="leftPad" type="button">LEFT</button>
+        <button class="pad" id="pausePad" type="button">PAUSE</button>
+        <button class="pad" id="rightPad" type="button">RIGHT</button>
+      </div>
+
+      <p class="hint">Tip: difficulty ramps up every 10 seconds. Press space to pause/resume.</p>
+    </section>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const overlayText = document.getElementById("overlayText");
+    const playBtn = document.getElementById("playBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const scoreEl = document.getElementById("score");
+    const leftPad = document.getElementById("leftPad");
+    const rightPad = document.getElementById("rightPad");
+    const pausePad = document.getElementById("pausePad");
+
+    const world = {
+      width: canvas.width,
+      height: canvas.height,
+      running: false,
+      paused: false,
+      over: false,
+      score: 0,
+      lastTime: 0,
+      spawnTimer: 0,
+      starTimer: 0,
+      speedLevel: 1,
+      elapsed: 0,
+      meteors: [],
+      stars: []
+    };
+
+    const player = {
+      x: world.width / 2,
+      y: world.height - 68,
+      w: 56,
+      h: 28,
+      vx: 0,
+      maxSpeed: 420,
+      hitFlash: 0
+    };
+
+    const input = {
+      left: false,
+      right: false
+    };
+
+    function resetGame() {
+      world.running = false;
+      world.paused = false;
+      world.over = false;
+      world.score = 0;
+      world.spawnTimer = 0;
+      world.starTimer = 0;
+      world.speedLevel = 1;
+      world.elapsed = 0;
+      world.meteors = [];
+      world.stars = [];
+      player.x = world.width / 2;
+      player.hitFlash = 0;
+      updateScore();
+      showOverlay("Ready?", "Move left and right to survive. Collect stars for +5 score.");
+      draw();
+    }
+
+    function startGame() {
+      resetGame();
+      hideOverlay();
+      world.running = true;
+      world.lastTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    }
+
+    function pauseToggle() {
+      if (!world.running || world.over) return;
+      world.paused = !world.paused;
+      pausePad.textContent = world.paused ? "RESUME" : "PAUSE";
+
+      if (world.paused) {
+        showOverlay("Paused", "Take a breath, then jump back in.");
+      } else {
+        hideOverlay();
+        world.lastTime = performance.now();
+        requestAnimationFrame(gameLoop);
+      }
+    }
+
+    function endGame() {
+      world.running = false;
+      world.over = true;
+      showOverlay(
+        "Game Over",
+        "Final score: " + Math.floor(world.score) + ". Meteors got faster with time. Try again?"
+      );
+      playBtn.textContent = "Play Again";
+    }
+
+    function updateScore() {
+      scoreEl.textContent = Math.floor(world.score);
+    }
+
+    function spawnMeteor() {
+      const size = 20 + Math.random() * 24;
+      world.meteors.push({
+        x: size + Math.random() * (world.width - size * 2),
+        y: -size,
+        r: size,
+        speed: (120 + Math.random() * 120) * world.speedLevel,
+        drift: (Math.random() - 0.5) * 50
+      });
+    }
+
+    function spawnStar() {
+      const r = 11;
+      world.stars.push({
+        x: r + Math.random() * (world.width - r * 2),
+        y: -r,
+        r,
+        speed: (90 + Math.random() * 40) * world.speedLevel
+      });
+    }
+
+    function circleRectHit(circle, rect) {
+      const nearestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
+      const nearestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
+      const dx = circle.x - nearestX;
+      const dy = circle.y - nearestY;
+      return dx * dx + dy * dy <= circle.r * circle.r;
+    }
+
+    function update(dt) {
+      world.elapsed += dt;
+      world.speedLevel = 1 + Math.floor(world.elapsed / 10) * 0.17;
+      world.score += dt * 2.2;
+
+      player.vx = 0;
+      if (input.left) player.vx = -player.maxSpeed;
+      if (input.right) player.vx = player.maxSpeed;
+
+      player.x += player.vx * dt;
+      player.x = Math.max(player.w / 2, Math.min(world.width - player.w / 2, player.x));
+      player.hitFlash = Math.max(0, player.hitFlash - dt * 3);
+
+      world.spawnTimer += dt;
+      world.starTimer += dt;
+
+      const spawnRate = Math.max(0.22, 0.75 - world.speedLevel * 0.12);
+      if (world.spawnTimer > spawnRate) {
+        world.spawnTimer = 0;
+        spawnMeteor();
+      }
+
+      if (world.starTimer > 2.2) {
+        world.starTimer = 0;
+        spawnStar();
+      }
+
+      const shipRect = {
+        x: player.x - player.w / 2,
+        y: player.y - player.h / 2,
+        w: player.w,
+        h: player.h
+      };
+
+      for (let i = world.meteors.length - 1; i >= 0; i -= 1) {
+        const m = world.meteors[i];
+        m.y += m.speed * dt;
+        m.x += m.drift * dt;
+
+        if (circleRectHit(m, shipRect)) {
+          player.hitFlash = 1;
+          endGame();
+          return;
+        }
+
+        if (m.y - m.r > world.height + 30) {
+          world.meteors.splice(i, 1);
+        }
+      }
+
+      for (let i = world.stars.length - 1; i >= 0; i -= 1) {
+        const s = world.stars[i];
+        s.y += s.speed * dt;
+
+        if (circleRectHit(s, shipRect)) {
+          world.stars.splice(i, 1);
+          world.score += 5;
+          scoreEl.classList.remove("flash");
+          void scoreEl.offsetWidth;
+          scoreEl.classList.add("flash");
+        } else if (s.y - s.r > world.height + 20) {
+          world.stars.splice(i, 1);
+        }
+      }
+
+      updateScore();
+    }
+
+    function drawShip() {
+      const x = player.x;
+      const y = player.y;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.fillStyle = player.hitFlash > 0 ? "#ff6565" : "#9edfff";
+      ctx.beginPath();
+      ctx.moveTo(0, -22);
+      ctx.lineTo(-28, 16);
+      ctx.lineTo(-10, 14);
+      ctx.lineTo(0, 22);
+      ctx.lineTo(10, 14);
+      ctx.lineTo(28, 16);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#0a1a2a";
+      ctx.beginPath();
+      ctx.arc(0, 1, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawMeteor(m) {
+      const grad = ctx.createRadialGradient(m.x - m.r * 0.3, m.y - m.r * 0.3, 2, m.x, m.y, m.r);
+      grad.addColorStop(0, "#ffd7a0");
+      grad.addColorStop(1, "#c15028");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawStar(s) {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.fillStyle = "#fff6be";
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const angle = (Math.PI / 5) * i;
+        const radius = i % 2 === 0 ? s.r : s.r * 0.45;
+        const px = Math.cos(angle - Math.PI / 2) * radius;
+        const py = Math.sin(angle - Math.PI / 2) * radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBackdrop() {
+      const sky = ctx.createLinearGradient(0, 0, 0, world.height);
+      sky.addColorStop(0, "#0f2d45");
+      sky.addColorStop(1, "#061220");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, world.width, world.height);
+
+      for (let i = 0; i < 60; i += 1) {
+        const x = (i * 137) % world.width;
+        const y = (i * 73 + world.elapsed * 12) % world.height;
+        const alpha = 0.12 + (i % 3) * 0.07;
+        ctx.fillStyle = "rgba(220, 244, 255," + alpha + ")";
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+
+    function draw() {
+      drawBackdrop();
+      world.stars.forEach(drawStar);
+      world.meteors.forEach(drawMeteor);
+      drawShip();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.76)";
+      ctx.font = "600 15px Trebuchet MS";
+      ctx.fillText("Level x" + world.speedLevel.toFixed(2), 18, 30);
+    }
+
+    function gameLoop(now) {
+      if (!world.running || world.paused) return;
+
+      const dt = Math.min(0.033, (now - world.lastTime) / 1000);
+      world.lastTime = now;
+
+      update(dt);
+      draw();
+
+      if (world.running) {
+        requestAnimationFrame(gameLoop);
+      }
+    }
+
+    function showOverlay(title, text) {
+      overlayTitle.textContent = title;
+      overlayText.textContent = text;
+      overlay.classList.remove("hidden");
+    }
+
+    function hideOverlay() {
+      overlay.classList.add("hidden");
+    }
+
+    function bindKey(pressed, event) {
+      if (["ArrowLeft", "a", "A"].includes(event.key)) {
+        input.left = pressed;
+      }
+      if (["ArrowRight", "d", "D"].includes(event.key)) {
+        input.right = pressed;
+      }
+      if (event.key === " " && pressed) {
+        event.preventDefault();
+        pauseToggle();
+      }
+    }
+
+    window.addEventListener("keydown", (event) => bindKey(true, event));
+    window.addEventListener("keyup", (event) => bindKey(false, event));
+
+    leftPad.addEventListener("pointerdown", () => { input.left = true; });
+    leftPad.addEventListener("pointerup", () => { input.left = false; });
+    leftPad.addEventListener("pointercancel", () => { input.left = false; });
+    leftPad.addEventListener("pointerleave", () => { input.left = false; });
+
+    rightPad.addEventListener("pointerdown", () => { input.right = true; });
+    rightPad.addEventListener("pointerup", () => { input.right = false; });
+    rightPad.addEventListener("pointercancel", () => { input.right = false; });
+    rightPad.addEventListener("pointerleave", () => { input.right = false; });
+
+    pausePad.addEventListener("click", pauseToggle);
+
+    playBtn.addEventListener("click", () => {
+      playBtn.textContent = "Start Game";
+      startGame();
+    });
+
+    restartBtn.addEventListener("click", startGame);
+
+    resetGame();
+  </script>
+</body>
+</html>
